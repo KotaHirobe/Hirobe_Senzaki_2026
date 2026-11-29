@@ -199,146 +199,8 @@ ggplot() +
 
 
 # LMM ####
-library(lme4)
-library(Matrix)
-
-Deer <- subset(merged_data, FID <= 150)
-Deer$log_light <- log((Deer$light)+1)
-
-# Correlation efficient
-cor_vars <- Deer %>%
-  dplyr::select(where(is.numeric))
-
-cor_matrix <- cor(cor_vars, use = "complete.obs", method = "pearson")
-print(cor_matrix)
-
-# Split cues into separate variables
-Deer <- Deer %>%
-  mutate(
-    human_visual = factor(ifelse(cues %in% c(
-      "human_vi", "human_vi_ac", "human_vi_dog_ac", "human_vi_no",
-      "human_vi_dog_vi", "human_vi_ac_dog_vi", "human_vi_dog_vi_ac",
-      "human_vi_no_dog_vi", "human_vi_dog_vi_cover", "human_vi_dog_vi_ac_cover"
-    ), 1, 0)),
-    
-    dog_visual = factor(ifelse(cues %in% c(
-      "human_vi_dog_vi", "human_vi_ac_dog_vi",
-      "human_vi_dog_vi_ac", "human_vi_no_dog_vi"
-    ), 1, 0)),
-    
-    blinddog_visual = factor(ifelse(cues %in% c(
-      "human_vi_dog_vi_cover", "human_vi_dog_vi_ac_cover"
-    ), 1, 0)),
-    
-    human_acoustic = factor(ifelse(cues %in% c(
-      "human_vi_ac", "human_vi_ac_dog_vi"
-    ), 1, 0)),
-    
-    dog_acoustic = factor(ifelse(cues %in% c(
-      "human_vi_dog_vi_ac", "human_vi_dog_ac", "human_vi_dog_vi_ac_cover"
-    ), 1, 0)),
-    
-    noise_acoustic = factor(ifelse(cues %in% c(
-      "human_vi_no", "human_vi_no_dog_vi"
-    ), 1, 0)),
-    
-    no_acoustic = factor(ifelse(cues %in% c(
-      "human_vi", "human_vi_dog_vi", "human_vi_dog_vi_cover"
-    ), 1, 0))
-  )
-
-
-# Preliminary analysis: test the effect of playback voiced duration on FID
-deer_prep <- Deer[Deer$human_acoustic == 1,]
-deer_prep$actime <- as.numeric(deer_prep$actime)
-
-prep_deer_model <- lm(
-  FID ~ log_light + SD + flock + AvgWind + season + actime,
-  data = deer_prep
-)
-
-summary(prep_deer_model)
-
-prep_AD <- lm(
-  AD ~ log_light + SD + flock + AvgWind + season + actime,
-  data = deer_prep
-)
-
-summary(prep_AD)
-
-library(dplyr)
-
-Deer <- Deer %>%
-  mutate(
-    dog_visual      = factor(dog_visual,      levels = c(0, 1)),
-    blinddog_visual = factor(blinddog_visual, levels = c(0, 1)),
-    human_acoustic  = factor(human_acoustic,  levels = c(0, 1)),
-    dog_acoustic    = factor(dog_acoustic,    levels = c(0, 1)),
-    noise_acoustic  = factor(noise_acoustic,  levels = c(0, 1))
-  )
-
-Deer$season <- factor(Deer$season)  
-
-
-# Fit an LMM using lmer()
-Deer_model <- lmer(
-  FID ~ 
-    dog_visual + 
-    blinddog_visual + 
-    human_acoustic + 
-    dog_acoustic + 
-    dog_visual:human_acoustic + 
-    dog_visual:dog_acoustic +
-    noise_acoustic + 
-    log_light +
-    SD + 
-    flock +
-    AvgWind + 
-    season + 
-    (1 | site_number_home),
-  data = Deer
-)
-
-summary(Deer_model)
-signif(summary(Deer_model)$coefficients, 3)
-
-library(lmerTest)
-
-Deer_model_p <- lmer(
-  FID ~ dog_visual + blinddog_visual + human_acoustic + dog_acoustic +
-    dog_visual:human_acoustic + dog_visual:dog_acoustic + noise_acoustic +
-    log_light + SD + flock + AvgWind + season + (1 | site_number_home),
-  data = Deer
-)
-
-summary(Deer_model_p)
-
-library(performance)
-# Calculate and inspect R2 values
-model_r2 <- r2_nakagawa(Deer_model)
-print(model_r2)
-
-# Check the correlation efficient
-library(car)
-vif(lm(FID ~ 
-         dog_visual + 
-         blinddog_visual + 
-         human_acoustic + 
-         dog_acoustic + 
-         dog_visual:human_acoustic + 
-         dog_visual:dog_acoustic +
-         noise_acoustic + 
-         log_light +
-         SD + 
-         flock +
-         AvgWind + 
-         season,
-       data = Deer))
-
 # =====================================================================
-# FID analysis: evidence for using the log-normal error structure with
-# log-transformed SD as the main model
-#
+# FID analysis
 #   MAIN analysis        : data after exclusion (FID <= 150), n = 266
 #   SENSITIVITY analysis : all data (no exclusion), n = 288
 #
@@ -444,7 +306,6 @@ if (requireNamespace("car", quietly = TRUE)) {
 # 2. Model-fitting helper
 #    NOTE: update() is deliberately not used; always call fit() so that
 #    the data and the formula are explicit.
-#    Gamma GLMM was not retained as a candidate because it did not converge.
 # ---------------------------------------------------------------------
 rhs_core <- "dog_visual + blinddog_visual + human_acoustic + dog_acoustic +
              dog_visual:human_acoustic + dog_visual:dog_acoustic + noise_acoustic +
@@ -471,7 +332,7 @@ dev.off()
 
 # ---------------------------------------------------------------------
 # 4. Candidate error structures / SD forms (ML fits, same data)
-#    Candidates include flock (same as the original model).
+#    Candidates include flock so that they differ only in error structure and SD form.
 # ---------------------------------------------------------------------
 cand_ML <- list(
   Gaussian_SD     = fit("FID",     "SD",      Deer_FID),
@@ -591,12 +452,11 @@ write.csv(eff_tab, file.path(out_dir, "table3_final_model_effects.csv"), row.nam
 
 # ---------------------------------------------------------------------
 # 7. Sensitivity analyses
-#    (a) original Gaussian model (SD linear, with flock), (b) with flock,
-#    (c) all data (n = 288), (d) Gaussian error structure with log(SD)
+#    (a) with flock, (b) all data (n = 288),
+#    (c) Gaussian error structure with log(SD) (for the Supporting Information)
 # ---------------------------------------------------------------------
 sens <- list(
   Final                 = m_final,
-  Original_Gaussian     = fit("FID",     "SD",      Deer_FID, flock = TRUE,  REML = TRUE),
   With_flock            = fit("log_FID", "log(SD)", Deer_FID, flock = TRUE,  REML = TRUE),
   All_data              = fit("log_FID", "log(SD)", Deer_FID_all, flock = FALSE, REML = TRUE),
   Gaussian_logSD        = fit("FID",     "log(SD)", Deer_FID, flock = FALSE, REML = TRUE)
@@ -797,48 +657,13 @@ ggplot(sub_8, aes(x = scenario_lab, y = response)) +
 
 
 
-# AD ####
-Deer_model_AD <- lmer(
-  AD ~ dog_visual + 
-    blinddog_visual + 
-    human_acoustic + 
-    dog_acoustic + 
-    dog_visual:human_acoustic + 
-    dog_visual:dog_acoustic +
-    noise_acoustic + 
-    log_light +
-    SD + 
-    flock +
-    AvgWind + 
-    season +  
-    (1 | site_number_home),
-  data = Deer
-)
-
-summary(Deer_model_AD)
-
-library(lmerTest)
-
-Deer_model_AD_p <- lmer(
-  AD ~ dog_visual + blinddog_visual + human_acoustic + dog_acoustic +
-    dog_visual:human_acoustic + dog_visual:dog_acoustic + noise_acoustic +
-    log_light + SD + flock + AvgWind + season + (1 | site_number_home),
-  data = Deer
-)
-
-summary(Deer_model_AD_p)
-
-library(performance)
-# calculate and inspect the R2 values
-model_r2_AD <- r2_nakagawa(Deer_model_AD)
-print(model_r2_AD)
-
 # =====================================================================
 # AD analysis: evidence for using the log-normal error structure with
 # log-transformed SD as the main model (same procedure as for FID)
 #
 # Prerequisites in the R session:
-#   - merged_data, and the function prep_deer()
+#   - merged_data, and the function prep_deer() (defined in FID_analysis_report.R;
+#     creates the cue dummies, log_light and the factors)
 # Outputs: console tables + CSV files and TIFF figures in out_dir
 # =====================================================================
 library(lme4)
@@ -1035,14 +860,13 @@ write.csv(eff_tab, file.path(out_dir, "table3_final_model_effects.csv"), row.nam
 # ---------------------------------------------------------------------
 # 6. Sensitivity analyses
 #    (a) with flock, (b) all data (no exclusion),
-#    (c) Gaussian error structure with log(SD)
+#    (c) Gaussian error structure with log(SD) (for the Supporting Information)
 # ---------------------------------------------------------------------
 sens <- list(
   Final                 = m_final,
   With_flock            = fit("log_AD", "log(SD)", Deer_AD, flock = TRUE,  REML = TRUE),
   All_data              = fit("log_AD", "log(SD)", Deer_AD_all, flock = FALSE, REML = TRUE),
-  Gaussian_logSD        = fit("AD",     "log(SD)", Deer_AD, flock = FALSE, REML = TRUE),
-  Original_Gaussian = fit("AD", "SD", Deer_AD, flock = TRUE, REML = TRUE),
+  Gaussian_logSD        = fit("AD",     "log(SD)", Deer_AD, flock = FALSE, REML = TRUE)
 )
 sens_n <- data.frame(
   model   = names(sens),
@@ -1233,18 +1057,35 @@ ggplot(sub_AD, aes(x = scenario_lab, y = response)) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1),
         plot.margin = margin(t = 5, r = 5, b = 5, l = 50)) 
 
+# Preliminary analysis: test the effect of playback voiced duration on FID and AD
+deer_prep <- Deer_FID[Deer_FID$human_acoustic == 1,]
+deer_prep$actime <- as.numeric(deer_prep$actime)
+
+prep_deer_model <- lm(
+  FID ~ log_light + SD + flock + AvgWind + season + actime,
+  data = deer_prep
+)
+
+summary(prep_deer_model)
+
+prep_deer_model_AD <- lm(
+  AD ~ log_light + SD + flock + AvgWind + season + actime,
+  data = deer_prep
+)
+
+summary(prep_deer_model_AD)
+
 
 
 # FID Subset analysis using human unimodal cue
-Deer_unimodal <- subset(Deer, dog_visual == 0 & blinddog_visual == 0 &
-                        human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
+Deer_unimodal <- subset(Deer_FID, dog_visual == 0 & blinddog_visual == 0 &
+                          human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
 View(Deer_unimodal)
 
 Deer_model_unimodal_FID <- lm(
   FID ~ 
     log_light +
     SD + 
-    flock +
     AvgWind + 
     season
   ,data = Deer_unimodal
@@ -1256,8 +1097,8 @@ signif(summary(Deer_model_unimodal_FID)$coefficients, 3)
 
 
 # FID subset analysis using the human multimodal cues
-Deer_multimodal <- subset(Deer, dog_visual == 0 & blinddog_visual == 0 &
-                          dog_acoustic == 0 & noise_acoustic == 0)
+Deer_multimodal <- subset(Deer_FID, dog_visual == 0 & blinddog_visual == 0 &
+                            dog_acoustic == 0 & noise_acoustic == 0)
 View(Deer_multimodal)
 
 Deer_model_multimodal_FID <- lm(
@@ -1265,7 +1106,6 @@ Deer_model_multimodal_FID <- lm(
     human_acoustic +
     log_light +
     SD + 
-    flock +
     AvgWind + 
     season 
   ,data = Deer_multimodal
@@ -1273,19 +1113,18 @@ Deer_model_multimodal_FID <- lm(
 
 
 summary(Deer_model_multimodal_FID)
-signif(summary(Deer_model_unimodal_FID)$coefficients, 3)
+signif(summary(Deer_model_multimodal_FID)$coefficients, 3)
 
 
 # FID subset analysis using the dog unimodal cue
-Deer_unimodal_dog <- subset(Deer, dog_visual == 1 & blinddog_visual == 0 &
-                          human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
+Deer_unimodal_dog <- subset(Deer_FID, dog_visual == 1 & blinddog_visual == 0 &
+                              human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
 View(Deer_unimodal_dog)
 
 Deer_model_unimodal_dog_FID <- lm(
   FID ~ 
     log_light +
     SD + 
-    flock +
     AvgWind + 
     season 
   ,data = Deer_unimodal_dog
@@ -1297,8 +1136,8 @@ signif(summary(Deer_model_unimodal_dog_FID)$coefficients, 3)
 
 
 # FID subset analysis using the dog multimodal cues
-Deer_multimodal_dog <- subset(Deer, dog_visual == 1 & blinddog_visual == 0 &
-                          human_acoustic == 0 & noise_acoustic == 0)
+Deer_multimodal_dog <- subset(Deer_FID, dog_visual == 1 & blinddog_visual == 0 &
+                                human_acoustic == 0 & noise_acoustic == 0)
 View(Deer_multimodal_dog)
 
 Deer_model_multimodal_dog_FID <- lm(
@@ -1306,7 +1145,6 @@ Deer_model_multimodal_dog_FID <- lm(
     dog_acoustic +
     log_light +
     SD + 
-    flock +
     AvgWind + 
     season,
   data = Deer_multimodal_dog
@@ -1319,7 +1157,7 @@ signif(summary(Deer_model_multimodal_dog_FID)$coefficients, 3)
 
 
 # AD subset analysis using the human unimodal cue
-Deer_unimodal <- subset(Deer, dog_visual == 0 & blinddog_visual == 0 &
+Deer_unimodal <- subset(Deer_AD, dog_visual == 0 & blinddog_visual == 0 &
                           human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
 View(Deer_unimodal)
 
@@ -1340,7 +1178,7 @@ signif(summary(Deer_model_unimodal_AD)$coefficients, 3)
 
 
 # AD subset analysis using the human multimodal cue
-Deer_multimodal <- subset(Deer, dog_visual == 0 & blinddog_visual == 0 &
+Deer_multimodal <- subset(Deer_AD, dog_visual == 0 & blinddog_visual == 0 &
                             dog_acoustic == 0 & noise_acoustic == 0)
 View(Deer_multimodal)
 
@@ -1349,7 +1187,6 @@ Deer_model_multimodal_AD <- lm(
     human_acoustic +
     log_light +
     SD + 
-    flock +
     AvgWind + 
     season 
   ,data = Deer_multimodal
@@ -1357,12 +1194,12 @@ Deer_model_multimodal_AD <- lm(
 
 
 summary(Deer_model_multimodal_AD)
-signif(summary(Deer_model_unimodal_AD)$coefficients, 3)
+signif(summary(Deer_model_multimodal_AD)$coefficients, 3)
 
 
 
 # AD subset analysis using the dog unimodal cue
-Deer_unimodal_dog <- subset(Deer, dog_visual == 1 & blinddog_visual == 0 &
+Deer_unimodal_dog <- subset(Deer_AD, dog_visual == 1 & blinddog_visual == 0 &
                               human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
 View(Deer_unimodal_dog)
 
@@ -1370,7 +1207,6 @@ Deer_model_unimodal_dog_AD <- lm(
   AD ~ 
     log_light +
     SD + 
-    flock +
     AvgWind + 
     season 
   ,data = Deer_unimodal_dog
@@ -1383,7 +1219,7 @@ signif(summary(Deer_model_unimodal_dog_AD)$coefficients, 3)
 
 
 # AD subset analysis using the dogs multimodal cue
-Deer_multimodal_dog <- subset(Deer, dog_visual == 1 & blinddog_visual == 0 &
+Deer_multimodal_dog <- subset(Deer_AD, dog_visual == 1 & blinddog_visual == 0 &
                                 human_acoustic == 0 & noise_acoustic == 0)
 View(Deer_multimodal_dog)
 
@@ -1392,7 +1228,6 @@ Deer_model_multimodal_dog_AD <- lm(
     dog_acoustic +
     log_light +
     SD + 
-    flock +
     AvgWind + 
     season,
   data = Deer_multimodal_dog
@@ -1405,7 +1240,7 @@ signif(summary(Deer_model_multimodal_dog_AD)$coefficients, 3)
 
 
 # Plot distributions of explanatory variables ####
-ggplot(data = Deer, aes(x = cues, fill = day_or_night)) +
+ggplot(data = Deer_FID, aes(x = cues, fill = day_or_night)) +
   geom_bar(stat = "count") +
   xlab(NULL) +
   ylab("Counts") +
@@ -1414,7 +1249,7 @@ ggplot(data = Deer, aes(x = cues, fill = day_or_night)) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1)) 
 
 
-ggplot(data = Deer, aes(x=cues, y=FID)) +
+ggplot(data = Deer_FID, aes(x=cues, y=FID)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1422,7 +1257,7 @@ ggplot(data = Deer, aes(x=cues, y=FID)) +
   theme_classic() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-ggplot(data = Deer, aes(x=cues, y=AD)) +
+ggplot(data = Deer_AD, aes(x=cues, y=AD)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1430,7 +1265,7 @@ ggplot(data = Deer, aes(x=cues, y=AD)) +
   theme_classic() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-ggplot(data = Deer, aes(x=cues, y=light)) +
+ggplot(data = Deer_FID, aes(x=cues, y=light)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1439,7 +1274,7 @@ ggplot(data = Deer, aes(x=cues, y=light)) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
 
-ggplot(data = Deer, aes(x = cues, y = flock)) +
+ggplot(data = Deer_FID, aes(x = cues, y = flock)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1447,7 +1282,7 @@ ggplot(data = Deer, aes(x = cues, y = flock)) +
   theme_classic() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-ggplot(data = Deer, aes(x = cues, y = noise)) +
+ggplot(data = Deer_FID, aes(x = cues, y = noise)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1456,7 +1291,7 @@ ggplot(data = Deer, aes(x = cues, y = noise)) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
 
-ggplot(data = Deer, aes(x = cues, y = SD)) +
+ggplot(data = Deer_FID, aes(x = cues, y = SD)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1464,14 +1299,14 @@ ggplot(data = Deer, aes(x = cues, y = SD)) +
   theme_classic() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-ggplot(data = Deer, aes(x = cues, fill = season)) +
+ggplot(data = Deer_FID, aes(x = cues, fill = season)) +
   geom_bar(stat = "count")+
   xlab(NULL) +
   ylab("Season (rutting vs non-rutting)") +
   theme_classic() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-ggplot(data = Deer, aes(x = cues, y = AvgWind)) +
+ggplot(data = Deer_FID, aes(x = cues, y = AvgWind)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1479,7 +1314,7 @@ ggplot(data = Deer, aes(x = cues, y = AvgWind)) +
   theme_classic() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-ggplot(data = Deer, aes(x = cues, y = MaxWind)) +
+ggplot(data = Deer_FID, aes(x = cues, y = MaxWind)) +
   geom_boxplot(outlier.colour = NA) +
   geom_jitter(width = 0.2) +
   xlab(NULL) +
@@ -1487,7 +1322,7 @@ ggplot(data = Deer, aes(x = cues, y = MaxWind)) +
   theme_classic() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-d <- density(Deer$FID)
+d <- density(Deer_FID$FID)
 op <- par(mar = c(4.5, 4.5, 1.5, 1), las = 1)  
 plot(d,
      main = NULL,
@@ -1496,7 +1331,7 @@ plot(d,
      lwd  = 2,
      col  = "black")
 
-d2 <- density(Deer$AD)
+d2 <- density(Deer_AD$AD)
 op <- par(mar = c(4.5, 4.5, 1.5, 1), las = 1)  
 plot(d2,
      main = NULL,
