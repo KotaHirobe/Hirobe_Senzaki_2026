@@ -435,21 +435,31 @@ print(testDispersion(sim_final, plot = FALSE))
 print(testOutliers(sim_final, plot = FALSE))
 
 # Effect sizes: exp(estimate) = multiplicative effect on the median FID.
-# The log(SD) row is a power-law exponent (FID is proportional to SD^b), not a ratio.
+# The (Intercept) and log(SD) rows are not converted: the intercept refers to all covariates = 0,
+# and the log(SD) row is a power-law exponent (FID is proportional to SD^b), not a ratio.
 eff_tab <- tidy(m_final, "fixed", conf.int = TRUE) %>%
-  filter(term != "(Intercept)") %>%
   mutate(
-    ratio      = ifelse(term == "log(SD)", NA, exp(estimate)),
-    ratio_low  = ifelse(term == "log(SD)", NA, exp(conf.low)),
-    ratio_high = ifelse(term == "log(SD)", NA, exp(conf.high)),
-    pct_change = (ratio - 1) * 100
+    ratio      = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(estimate)),
+    ratio_low  = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.low)),
+    ratio_high = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.high)),
+    pct_change = (ratio - 1) * 100,
+    pct_low    = (ratio_low  - 1) * 100,
+    pct_high   = (ratio_high - 1) * 100
   ) %>%
-  select(term, estimate, conf.low, conf.high, ratio, ratio_low, ratio_high,
-         pct_change, p.value)
+  select(term, estimate, std.error, conf.low, conf.high, ratio, ratio_low, ratio_high,
+         pct_change, pct_low, pct_high, p.value)
 cat("\n=== Table 3. Fixed effects of the final model (main data, n =", nobs(m_final), ") ===\n")
 print(eff_tab, n = Inf, width = Inf)
 write.csv(eff_tab, file.path(out_dir, "table3_final_model_effects.csv"), row.names = FALSE)
 
+# Marginal and conditional R2 of the final model (log scale; descriptive only)
+r2_final <- tryCatch({
+  r2n <- performance::r2_nakagawa(m_final)
+  data.frame(R2_conditional = r2n$R2_conditional[[1]], R2_marginal = r2n$R2_marginal[[1]])
+}, error = function(e) data.frame(R2_conditional = NA_real_, R2_marginal = NA_real_))
+cat("\n=== R2 of the final model (log scale) ===\n")
+print(r2_final, digits = 3)
+write.csv(r2_final, file.path(out_dir, "table3_final_model_R2.csv"), row.names = FALSE)
 # ---------------------------------------------------------------------
 # 7. Sensitivity analyses
 #    (a) with flock, (b) all data (n = 288),
@@ -842,20 +852,31 @@ print(testDispersion(sim_final, plot = FALSE))
 print(testOutliers(sim_final, plot = FALSE))
 
 # Effect sizes: exp(estimate) = multiplicative effect on the median AD.
-# The log(SD) row is a power-law exponent (AD is proportional to SD^b), not a ratio.
+# The (Intercept) and log(SD) rows are not converted: the intercept refers to all covariates = 0,
+# and the log(SD) row is a power-law exponent (AD is proportional to SD^b), not a ratio.
 eff_tab <- tidy(m_final, "fixed", conf.int = TRUE) %>%
-  filter(term != "(Intercept)") %>%
   mutate(
-    ratio      = ifelse(term == "log(SD)", NA, exp(estimate)),
-    ratio_low  = ifelse(term == "log(SD)", NA, exp(conf.low)),
-    ratio_high = ifelse(term == "log(SD)", NA, exp(conf.high)),
-    pct_change = (ratio - 1) * 100
+    ratio      = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(estimate)),
+    ratio_low  = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.low)),
+    ratio_high = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.high)),
+    pct_change = (ratio - 1) * 100,
+    pct_low    = (ratio_low  - 1) * 100,
+    pct_high   = (ratio_high - 1) * 100
   ) %>%
-  select(term, estimate, conf.low, conf.high, ratio, ratio_low, ratio_high,
-         pct_change, p.value)
+  select(term, estimate, std.error, conf.low, conf.high, ratio, ratio_low, ratio_high,
+         pct_change, pct_low, pct_high, p.value)
 cat("\n=== Table 3. Fixed effects of the final model (main data, n =", nobs(m_final), ") ===\n")
 print(eff_tab, n = Inf, width = Inf)
 write.csv(eff_tab, file.path(out_dir, "table3_final_model_effects.csv"), row.names = FALSE)
+
+# Marginal and conditional R2 of the final model (log scale; descriptive only)
+r2_final <- tryCatch({
+  r2n <- performance::r2_nakagawa(m_final)
+  data.frame(R2_conditional = r2n$R2_conditional[[1]], R2_marginal = r2n$R2_marginal[[1]])
+}, error = function(e) data.frame(R2_conditional = NA_real_, R2_marginal = NA_real_))
+cat("\n=== R2 of the final model (log scale) ===\n")
+print(r2_final, digits = 3)
+write.csv(r2_final, file.path(out_dir, "table3_final_model_R2.csv"), row.names = FALSE)
 
 # ---------------------------------------------------------------------
 # 6. Sensitivity analyses
@@ -1062,14 +1083,16 @@ deer_prep <- Deer_FID[Deer_FID$human_acoustic == 1,]
 deer_prep$actime <- as.numeric(deer_prep$actime)
 
 prep_deer_model <- lm(
-  FID ~ log_light + SD + flock + AvgWind + season + actime,
+  log_FID ~ log_light + log(SD) + AvgWind + season + actime,
   data = deer_prep
 )
 
 summary(prep_deer_model)
 
+deer_prep <- Deer_AD[Deer_AD$human_acoustic == 1,]
+
 prep_deer_model_AD <- lm(
-  AD ~ log_light + SD + flock + AvgWind + season + actime,
+  log_AD ~ log_light + log(SD) + AvgWind + season + actime,
   data = deer_prep
 )
 
@@ -1083,9 +1106,9 @@ Deer_unimodal <- subset(Deer_FID, dog_visual == 0 & blinddog_visual == 0 &
 View(Deer_unimodal)
 
 Deer_model_unimodal_FID <- lm(
-  FID ~ 
+  log_FID ~ 
     log_light +
-    SD + 
+    log(SD) + 
     AvgWind + 
     season
   ,data = Deer_unimodal
@@ -1102,10 +1125,10 @@ Deer_multimodal <- subset(Deer_FID, dog_visual == 0 & blinddog_visual == 0 &
 View(Deer_multimodal)
 
 Deer_model_multimodal_FID <- lm(
-  FID ~ 
+  log_FID ~ 
     human_acoustic +
     log_light +
-    SD + 
+    log(SD) + 
     AvgWind + 
     season 
   ,data = Deer_multimodal
@@ -1122,9 +1145,9 @@ Deer_unimodal_dog <- subset(Deer_FID, dog_visual == 1 & blinddog_visual == 0 &
 View(Deer_unimodal_dog)
 
 Deer_model_unimodal_dog_FID <- lm(
-  FID ~ 
+  log_FID ~ 
     log_light +
-    SD + 
+    log(SD) + 
     AvgWind + 
     season 
   ,data = Deer_unimodal_dog
@@ -1141,10 +1164,10 @@ Deer_multimodal_dog <- subset(Deer_FID, dog_visual == 1 & blinddog_visual == 0 &
 View(Deer_multimodal_dog)
 
 Deer_model_multimodal_dog_FID <- lm(
-  FID ~ 
+  log_FID ~ 
     dog_acoustic +
     log_light +
-    SD + 
+    log(SD) + 
     AvgWind + 
     season,
   data = Deer_multimodal_dog
@@ -1162,10 +1185,9 @@ Deer_unimodal <- subset(Deer_AD, dog_visual == 0 & blinddog_visual == 0 &
 View(Deer_unimodal)
 
 Deer_model_unimodal_AD <- lm(
-  AD ~ 
+  log_AD ~ 
     log_light +
-    SD + 
-    flock +
+    log(SD) + 
     AvgWind + 
     season 
   ,data = Deer_unimodal
@@ -1183,10 +1205,10 @@ Deer_multimodal <- subset(Deer_AD, dog_visual == 0 & blinddog_visual == 0 &
 View(Deer_multimodal)
 
 Deer_model_multimodal_AD <- lm(
-  AD ~ 
+  log_AD ~ 
     human_acoustic +
     log_light +
-    SD + 
+    log(SD) + 
     AvgWind + 
     season 
   ,data = Deer_multimodal
@@ -1204,9 +1226,9 @@ Deer_unimodal_dog <- subset(Deer_AD, dog_visual == 1 & blinddog_visual == 0 &
 View(Deer_unimodal_dog)
 
 Deer_model_unimodal_dog_AD <- lm(
-  AD ~ 
+  log_AD ~ 
     log_light +
-    SD + 
+    log(SD) + 
     AvgWind + 
     season 
   ,data = Deer_unimodal_dog
@@ -1224,10 +1246,10 @@ Deer_multimodal_dog <- subset(Deer_AD, dog_visual == 1 & blinddog_visual == 0 &
 View(Deer_multimodal_dog)
 
 Deer_model_multimodal_dog_AD <- lm(
-  AD ~ 
+  log_AD ~ 
     dog_acoustic +
     log_light +
-    SD + 
+    log(SD) + 
     AvgWind + 
     season,
   data = Deer_multimodal_dog
@@ -1236,7 +1258,6 @@ Deer_model_multimodal_dog_AD <- lm(
 
 summary(Deer_model_multimodal_dog_AD)
 signif(summary(Deer_model_multimodal_dog_AD)$coefficients, 3)
-
 
 
 # Plot distributions of explanatory variables ####
