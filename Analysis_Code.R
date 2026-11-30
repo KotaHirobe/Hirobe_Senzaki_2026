@@ -200,12 +200,15 @@ ggplot() +
 
 # LMM ####
 # =====================================================================
-# FID analysis
+# FID analysis: evidence for using the log-normal error structure with
+# log-transformed SD as the main model
+#
 #   MAIN analysis        : data after exclusion (FID <= 150), n = 266
 #   SENSITIVITY analysis : all data (no exclusion), n = 288
 #
 # Prerequisite in the R session: merged_data
 # Outputs: console tables + CSV files and TIFF figures in out_dir
+# (Run this script first, then AD_analysis_report.R.)
 # =====================================================================
 library(lme4)
 library(lmerTest)     # Satterthwaite p-values (load after lme4)
@@ -263,7 +266,7 @@ prep_deer <- function(data) {
 
 vars_needed <- c("FID", "dog_visual", "blinddog_visual", "human_acoustic",
                  "dog_acoustic", "noise_acoustic", "log_light", "SD",
-                 "flock", "AvgWind", "season", "site_number_home")
+                 "AvgWind", "season", "site_number_home")
 
 prep_FID <- function(d) {
   n0 <- nrow(d)
@@ -287,7 +290,7 @@ if (nrow(Deer_FID) != 266)
 # ---------------------------------------------------------------------
 # 1. Predictor checks (correlation and collinearity), main data
 # ---------------------------------------------------------------------
-cor_mat <- cor(Deer_FID[, c("FID", "SD", "flock", "AvgWind", "log_light")],
+cor_mat <- cor(Deer_FID[, c("FID", "SD", "AvgWind", "log_light")],
                use = "complete.obs", method = "pearson")
 cat("\n=== Correlation matrix of continuous variables (main data) ===\n")
 print(round(cor_mat, 2))
@@ -296,7 +299,7 @@ write.csv(round(cor_mat, 3), file.path(out_dir, "table0_correlation.csv"))
 if (requireNamespace("car", quietly = TRUE)) {
   # VIF from a fixed-effects-only linear model (main effects only)
   vif_fit <- lm(FID ~ dog_visual + blinddog_visual + human_acoustic + dog_acoustic +
-                  noise_acoustic + log_light + SD + flock + AvgWind + season,
+                  noise_acoustic + log_light + SD + AvgWind + season,
                 data = Deer_FID)
   cat("\n=== (G)VIF of the fixed effects (main effects only) ===\n")
   print(car::vif(vif_fit))
@@ -311,7 +314,8 @@ rhs_core <- "dog_visual + blinddog_visual + human_acoustic + dog_acoustic +
              dog_visual:human_acoustic + dog_visual:dog_acoustic + noise_acoustic +
              log_light + AvgWind + season + (1 | site_number_home)"
 
-fit <- function(resp, sd_term, data, flock = TRUE, REML = FALSE) {
+# Group size (flock) is excluded by default; it is used only in the With_flock sensitivity analysis.
+fit <- function(resp, sd_term, data, flock = FALSE, REML = FALSE) {
   rhs <- paste(rhs_core, "+", sd_term, if (flock) "+ flock" else "")
   lmer(as.formula(paste(resp, "~", rhs)), data = data, REML = REML)
 }
@@ -332,7 +336,7 @@ dev.off()
 
 # ---------------------------------------------------------------------
 # 4. Candidate error structures / SD forms (ML fits, same data)
-#    Candidates include flock so that they differ only in error structure and SD form.
+#    Candidates exclude group size (flock), as in the final model.
 # ---------------------------------------------------------------------
 cand_ML <- list(
   Gaussian_SD     = fit("FID",     "SD",      Deer_FID),
@@ -437,8 +441,12 @@ print(testOutliers(sim_final, plot = FALSE))
 # Effect sizes: exp(estimate) = multiplicative effect on the median FID.
 # The (Intercept) and log(SD) rows are not converted: the intercept refers to all covariates = 0,
 # and the log(SD) row is a power-law exponent (FID is proportional to SD^b), not a ratio.
-eff_tab <- tidy(m_final, "fixed", conf.int = TRUE) %>%
+# 95% CIs: Wald intervals from lme4 (estimate +/- 1.96 SE), as stated in the Methods
+ci_wald <- confint(m_final, method = "Wald")
+eff_tab <- tidy(m_final, "fixed") %>%
   mutate(
+    conf.low  = ci_wald[term, 1],
+    conf.high = ci_wald[term, 2],
     ratio      = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(estimate)),
     ratio_low  = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.low)),
     ratio_high = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.high)),
@@ -460,16 +468,28 @@ r2_final <- tryCatch({
 cat("\n=== R2 of the final model (log scale) ===\n")
 print(r2_final, digits = 3)
 write.csv(r2_final, file.path(out_dir, "table3_final_model_R2.csv"), row.names = FALSE)
+
+# Random-effect (location ID) and residual variances of the final model (log scale)
+vc_final <- as.data.frame(VarCorr(m_final))
+re_final <- data.frame(
+  component = vc_final$grp,
+  variance  = vc_final$vcov,
+  sd        = vc_final$sdcor,
+  n_obs     = nobs(m_final),
+  n_groups  = as.integer(ngrps(m_final)["site_number_home"])
+)
+cat("\n=== Random effects of the final model (log scale) ===\n")
+print(re_final, digits = 3)
+write.csv(re_final, file.path(out_dir, "table3_final_model_random_effects.csv"), row.names = FALSE)
+
 # ---------------------------------------------------------------------
 # 7. Sensitivity analyses
-#    (a) with flock, (b) all data (n = 288),
-#    (c) Gaussian error structure with log(SD) (for the Supporting Information)
+#    (a) with flock, (b) all data (n = 288)
 # ---------------------------------------------------------------------
 sens <- list(
   Final                 = m_final,
   With_flock            = fit("log_FID", "log(SD)", Deer_FID, flock = TRUE,  REML = TRUE),
-  All_data              = fit("log_FID", "log(SD)", Deer_FID_all, flock = FALSE, REML = TRUE),
-  Gaussian_logSD        = fit("FID",     "log(SD)", Deer_FID, flock = FALSE, REML = TRUE)
+  All_data              = fit("log_FID", "log(SD)", Deer_FID_all, flock = FALSE, REML = TRUE)
 )
 sens_n <- data.frame(
   model   = names(sens),
@@ -489,7 +509,6 @@ sens_tab <- sens_long %>%
   select(model, term, estimate, p.value) %>%
   pivot_wider(names_from = model, values_from = c(estimate, p.value))
 cat("\n=== Table 4. Robustness of fixed effects (sign and p-value across models) ===\n")
-cat("(Gaussian estimates are in metres, others on the log scale: compare sign and p only)\n")
 print(sens_tab, n = Inf, width = Inf)
 write.csv(sens_tab, file.path(out_dir, "table4_sensitivity_coefficients.csv"), row.names = FALSE)
 
@@ -700,7 +719,7 @@ Deer_all <- prep_deer(merged_data)                       # all data (sensitivity
 
 vars_needed <- c("AD", "dog_visual", "blinddog_visual", "human_acoustic",
                  "dog_acoustic", "noise_acoustic", "log_light", "SD",
-                 "flock", "AvgWind", "season", "site_number_home")
+                 "AvgWind", "season", "site_number_home")
 
 prep_AD <- function(d) {
   n0 <- nrow(d)
@@ -743,14 +762,15 @@ rhs_core <- "dog_visual + blinddog_visual + human_acoustic + dog_acoustic +
              dog_visual:human_acoustic + dog_visual:dog_acoustic + noise_acoustic +
              log_light + AvgWind + season + (1 | site_number_home)"
 
-fit <- function(resp, sd_term, data, flock = TRUE, REML = FALSE) {
+# Group size (flock) is excluded by default; it is used only in the With_flock sensitivity analysis.
+fit <- function(resp, sd_term, data, flock = FALSE, REML = FALSE) {
   rhs <- paste(rhs_core, "+", sd_term, if (flock) "+ flock" else "")
   lmer(as.formula(paste(resp, "~", rhs)), data = data, REML = REML)
 }
 
 # ---------------------------------------------------------------------
 # 3. Candidate error structures / SD forms (ML fits, same data, n = nrow(Deer_AD))
-#    Candidates include flock so that they match the FID comparison.
+#    Candidates exclude group size (flock), as in the final model.
 # ---------------------------------------------------------------------
 cand_ML <- list(
   Gaussian_SD     = fit("AD",     "SD",      Deer_AD),
@@ -854,8 +874,12 @@ print(testOutliers(sim_final, plot = FALSE))
 # Effect sizes: exp(estimate) = multiplicative effect on the median AD.
 # The (Intercept) and log(SD) rows are not converted: the intercept refers to all covariates = 0,
 # and the log(SD) row is a power-law exponent (AD is proportional to SD^b), not a ratio.
-eff_tab <- tidy(m_final, "fixed", conf.int = TRUE) %>%
+# 95% CIs: Wald intervals from lme4 (estimate +/- 1.96 SE), as stated in the Methods
+ci_wald <- confint(m_final, method = "Wald")
+eff_tab <- tidy(m_final, "fixed") %>%
   mutate(
+    conf.low  = ci_wald[term, 1],
+    conf.high = ci_wald[term, 2],
     ratio      = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(estimate)),
     ratio_low  = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.low)),
     ratio_high = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.high)),
@@ -878,16 +902,27 @@ cat("\n=== R2 of the final model (log scale) ===\n")
 print(r2_final, digits = 3)
 write.csv(r2_final, file.path(out_dir, "table3_final_model_R2.csv"), row.names = FALSE)
 
+# Random-effect (location ID) and residual variances of the final model (log scale)
+vc_final <- as.data.frame(VarCorr(m_final))
+re_final <- data.frame(
+  component = vc_final$grp,
+  variance  = vc_final$vcov,
+  sd        = vc_final$sdcor,
+  n_obs     = nobs(m_final),
+  n_groups  = as.integer(ngrps(m_final)["site_number_home"])
+)
+cat("\n=== Random effects of the final model (log scale) ===\n")
+print(re_final, digits = 3)
+write.csv(re_final, file.path(out_dir, "table3_final_model_random_effects.csv"), row.names = FALSE)
+
 # ---------------------------------------------------------------------
 # 6. Sensitivity analyses
-#    (a) with flock, (b) all data (no exclusion),
-#    (c) Gaussian error structure with log(SD) (for the Supporting Information)
+#    (a) with flock, (b) all data (no exclusion)
 # ---------------------------------------------------------------------
 sens <- list(
   Final                 = m_final,
   With_flock            = fit("log_AD", "log(SD)", Deer_AD, flock = TRUE,  REML = TRUE),
-  All_data              = fit("log_AD", "log(SD)", Deer_AD_all, flock = FALSE, REML = TRUE),
-  Gaussian_logSD        = fit("AD",     "log(SD)", Deer_AD, flock = FALSE, REML = TRUE)
+  All_data              = fit("log_AD", "log(SD)", Deer_AD_all, flock = FALSE, REML = TRUE)
 )
 sens_n <- data.frame(
   model   = names(sens),
@@ -907,7 +942,6 @@ sens_tab <- sens_long %>%
   select(model, term, estimate, p.value) %>%
   pivot_wider(names_from = model, values_from = c(estimate, p.value))
 cat("\n=== Table 4. Robustness of fixed effects (sign and p-value across models) ===\n")
-cat("(Gaussian estimates are in metres, others on the log scale: compare sign and p only)\n")
 print(sens_tab, n = Inf, width = Inf)
 write.csv(sens_tab, file.path(out_dir, "table4_sensitivity_coefficients.csv"), row.names = FALSE)
 
