@@ -1509,6 +1509,29 @@ p_map_facet <- ggplot() +
 print(p_map_facet)
 save_fig(p_map_facet, "fig_map_by_cue_facets", 12, 6)
 
+# Figure C: one panel per cue combination
+p_map_facet <- ggplot() +
+  base_map +
+  geom_sf(data = pts, size = 1.6, alpha = 0.8, colour = "red") +
+  facet_wrap(~ cue_lab, ncol = 5) +
+  coord_sf(
+    xlim = c(
+      as.numeric(bb["xmin"]) - as.numeric(pad[1]),
+      142.1 + as.numeric(pad[1])
+    ),
+    ylim = c(
+      42.55 - as.numeric(pad[2]),
+      42.7 + as.numeric(pad[2])
+    ),
+    crs = st_crs(4326),
+    expand = FALSE
+  ) +
+  annotation_scale(location = "bl", width_hint = 0.3) +
+  theme_minimal() +
+  theme(axis.text = element_text(size = 6), strip.text = element_text(size = 7))
+print(p_map_facet)
+save_fig(p_map_facet, "fig_map_by_cue_facets_closer", 12, 6)
+
 # Figure D: one map, colour = cue combination
 p_map_all <- ggplot() +
   base_map +
