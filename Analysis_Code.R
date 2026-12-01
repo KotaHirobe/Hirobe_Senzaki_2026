@@ -1402,14 +1402,7 @@ plot(d2,
 #   Figure B (optional): time of day (y) x cue combination (x)
 #   Figure C: maps of the measurement points, one panel per cue combination
 #   Figure D: one map with all cue combinations
-#
-# Run AFTER FID_analysis_report.R (uses Deer_FID: main data, n = 266).
-# Required packages: ggplot2, dplyr, sf, ggspatial (scale bar), rnaturalearth.
-# The base map uses coastline data stored in R packages: no internet connection or API key is needed at run time.
-# One-time installation (internet needed only for this step):
-#   install.packages(c("sf", "ggspatial", "rnaturalearth", "rnaturalearthdata"))
-#   install.packages("rnaturalearthhires", repos = "https://ropensci.r-universe.dev")  # 1:10 m coastline
-# =====================================================================
+## =====================================================================
 library(ggplot2)
 library(dplyr)
 library(sf)
