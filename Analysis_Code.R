@@ -1394,3 +1394,168 @@ plot(d2,
      ylab = "Density",
      lwd  = 2,
      col  = "black")
+
+
+# =====================================================================
+# Distribution of trials by cue combination
+#   Figure A: survey date (y) x cue combination (x)
+#   Figure B (optional): time of day (y) x cue combination (x)
+#   Figure C: maps of the measurement points, one panel per cue combination
+#   Figure D: one map with all cue combinations
+#
+# Run AFTER FID_analysis_report.R (uses Deer_FID: main data, n = 266).
+# Required packages: ggplot2, dplyr, sf, ggspatial (scale bar), rnaturalearth.
+# The base map uses coastline data stored in R packages: no internet connection or API key is needed at run time.
+# One-time installation (internet needed only for this step):
+#   install.packages(c("sf", "ggspatial", "rnaturalearth", "rnaturalearthdata"))
+#   install.packages("rnaturalearthhires", repos = "https://ropensci.r-universe.dev")  # 1:10 m coastline
+# =====================================================================
+library(ggplot2)
+library(dplyr)
+library(sf)
+library(ggspatial)
+
+# ---- 0. Column names in the data ----
+date_col <- "day"        # survey date (Date)
+time_col <- "time"       # date-time of the trial (POSIXct); set to NULL to skip Figure B
+lon_col  <- "longitude"  # longitude (WGS84, decimal degrees)
+lat_col  <- "latitude"   # latitude  (WGS84, decimal degrees)
+out_dir  <- "FID_results"
+
+stopifnot(all(c(date_col, lon_col, lat_col) %in% names(Deer_FID)))
+
+# ---- 1. Data preparation ----
+cue_levels <- c("human_vi", "human_vi_ac", "human_vi_dog_ac", "human_vi_no",
+                "human_vi_dog_vi", "human_vi_ac_dog_vi", "human_vi_dog_vi_ac",
+                "human_vi_no_dog_vi", "human_vi_dog_vi_cover", "human_vi_dog_vi_ac_cover")
+cue_labels <- c("Human visual only", "+ Human voice", "+ Dog barking", "+ White noise",
+                "+ Dog decoy", "+ Dog decoy + Human voice", "+ Dog decoy + Dog barking",
+                "+ Dog decoy + White noise", "+ Covered dog decoy",
+                "+ Covered dog decoy + Dog barking")
+
+d <- Deer_FID %>%
+  mutate(cue_comb = factor(cues, levels = cue_levels, labels = cue_labels),
+         date     = as.Date(.data[[date_col]]),
+         lon      = as.numeric(.data[[lon_col]]),
+         lat      = as.numeric(.data[[lat_col]])) %>%
+  add_count(cue_comb) %>%
+  mutate(cue_lab = paste0(cue_comb, "\n(n = ", n, ")"),
+         cue_lab = factor(cue_lab, levels = unique(cue_lab[order(cue_comb)])))
+
+# Checks: every trial must match one of the 10 patterns and have a date and coordinates
+cat("Trials:", nrow(d), "| unmatched cues:", sum(is.na(d$cue_comb)),
+    "| missing dates:", sum(is.na(d$date)),
+    "| missing coordinates:", sum(is.na(d$lon) | is.na(d$lat)), "\n")
+print(table(d$cue_comb))
+
+save_fig <- function(p, name, width, height) {
+  ggsave(file.path(out_dir, paste0(name, ".tiff")), p, width = width, height = height,
+         dpi = 300, device = "tiff", compression = "lzw")
+}
+
+# ---- 2. Figure A: survey date x cue combination ----
+p_date <- ggplot(d, aes(x = cue_lab, y = date, colour = season)) +
+  geom_jitter(width = 0.2, height = 0, size = 2, alpha = 0.8) +
+  scale_y_date(date_breaks = "1 month", date_labels = "%b %Y") +
+  labs(x = NULL, y = "Survey date", colour = "Season") +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+print(p_date)
+save_fig(p_date, "fig_trials_date_by_cue", 10, 6)
+
+# ---- 3. Figure B (optional): time of day x cue combination ----
+if (!is.null(time_col) && time_col %in% names(d)) {
+  tm <- d[[time_col]]   # POSIXct
+  d$hour <- as.numeric(format(tm, "%H")) + as.numeric(format(tm, "%M")) / 60
+  cat("Missing times:", sum(is.na(d$hour)), "\n")
+  p_hour <- ggplot(d, aes(x = cue_lab, y = hour, colour = season)) +
+    geom_jitter(width = 0.2, height = 0, size = 2, alpha = 0.8) +
+    scale_y_continuous(breaks = seq(0, 24, 3)) +
+    labs(x = NULL, y = "Time of day (h)", colour = "Season") +
+    theme_classic() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  print(p_hour)
+  save_fig(p_hour, "fig_trials_hour_by_cue", 10, 6)
+}
+
+# ---- 4. Maps ----
+pts <- st_as_sf(d[!is.na(d$lon) & !is.na(d$lat), ], coords = c("lon", "lat"), crs = 4326)
+
+# Base map from local package data (1:10 m if rnaturalearthhires is installed, otherwise 1:50 m)
+japan <- tryCatch(
+  rnaturalearth::ne_countries(scale = "large", country = "Japan", returnclass = "sf"),
+  error = function(e)
+    rnaturalearth::ne_countries(scale = "medium", country = "Japan", returnclass = "sf"))
+bb  <- st_bbox(pts)
+pad <- c(diff(bb[c("xmin", "xmax")]), diff(bb[c("ymin", "ymax")])) * 0.1
+base_map <- list(
+  geom_sf(data = japan, fill = "grey95", colour = "grey50", linewidth = 0.3),
+  coord_sf(xlim = c(bb["xmin"] - pad[1], bb["xmax"] + pad[1]),
+           ylim = c(bb["ymin"] - pad[2], bb["ymax"] + pad[2]), expand = FALSE))
+
+# Figure C: one panel per cue combination
+p_map_facet <- ggplot() +
+  base_map +
+  geom_sf(data = pts, size = 1.6, alpha = 0.8, colour = "red") +
+  facet_wrap(~ cue_lab, ncol = 5) +
+  coord_sf(
+    xlim = c(
+      as.numeric(bb["xmin"]) - as.numeric(pad[1]),
+      as.numeric(bb["xmax"]) + as.numeric(pad[1])
+    ),
+    ylim = c(
+      as.numeric(bb["ymin"]) - as.numeric(pad[2]),
+      as.numeric(bb["ymax"]) + as.numeric(pad[2])
+    ),
+    crs = st_crs(4326),
+    expand = FALSE
+  ) +
+  annotation_scale(location = "bl", width_hint = 0.3) +
+  theme_minimal() +
+  theme(axis.text = element_text(size = 6), strip.text = element_text(size = 7))
+print(p_map_facet)
+save_fig(p_map_facet, "fig_map_by_cue_facets", 12, 6)
+
+# Figure D: one map, colour = cue combination
+p_map_all <- ggplot() +
+  base_map +
+  geom_sf(data = pts, aes(colour = cue_comb), size = 2, alpha = 0.8) +
+  scale_colour_viridis_d(option = "turbo", name = "Cue combination") +
+  annotation_scale(location = "bl", width_hint = 0.3) +
+  coord_sf(
+    xlim = c(
+      as.numeric(bb["xmin"]) - as.numeric(pad[1]),
+      as.numeric(bb["xmax"]) + as.numeric(pad[1])
+    ),
+    ylim = c(
+      as.numeric(bb["ymin"]) - as.numeric(pad[2]),
+      as.numeric(bb["ymax"]) + as.numeric(pad[2])
+    ),
+    crs = st_crs(4326),
+    expand = FALSE
+  ) +
+  theme_minimal()
+print(p_map_all)
+save_fig(p_map_all, "fig_map_all_cues", 9, 7)
+
+# Figure D: one map, colour = cue combination
+p_map_all <- ggplot() +
+  base_map +
+  geom_sf(data = pts, aes(colour = cue_comb), size = 2, alpha = 0.8) +
+  scale_colour_viridis_d(option = "turbo", name = "Cue combination") +
+  annotation_scale(location = "bl", width_hint = 0.3) +
+  coord_sf(
+    xlim = c(
+      as.numeric(bb["xmin"]) - as.numeric(pad[1]),
+      142.1 + as.numeric(pad[1])
+    ),
+    ylim = c(
+      42.55 - as.numeric(pad[2]),
+      42.7 + as.numeric(pad[2])
+    ),
+    crs = st_crs(4326),
+    expand = FALSE
+  ) +
+  theme_minimal()
+print(p_map_all)
+save_fig(p_map_all, "fig_map_all_close", 9, 7)
