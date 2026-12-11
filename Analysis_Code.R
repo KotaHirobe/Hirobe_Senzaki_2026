@@ -507,30 +507,45 @@ sens_n <- data.frame(
 cat("\nSample sizes of the main and sensitivity models:\n"); print(sens_n)
 write.csv(sens_n, file.path(out_dir, "table4_sample_sizes.csv"), row.names = FALSE)
 
-sens_long <- bind_rows(lapply(names(sens), function(nm)
-  tidy(sens[[nm]], "fixed") %>% mutate(model = nm))) %>%
+# 95% and 90% Wald CIs (lme4) and the judgement of each fixed effect:
+# "significant" = the 95% CI excludes zero; "marginal" = only the 90% CI excludes zero
+ci_judge <- function(m, nm) {
+  ci95 <- confint(m, parm = "beta_", method = "Wald", level = 0.95)
+  ci90 <- confint(m, parm = "beta_", method = "Wald", level = 0.90)
+  tidy(m, "fixed") %>%
+    mutate(model = nm,
+           conf95_low = ci95[term, 1], conf95_high = ci95[term, 2],
+           conf90_low = ci90[term, 1], conf90_high = ci90[term, 2],
+           judgement = case_when(conf95_low > 0 | conf95_high < 0 ~ "significant",
+                                 conf90_low > 0 | conf90_high < 0 ~ "marginal",
+                                 TRUE ~ "not significant"))
+}
+sens_long <- bind_rows(lapply(names(sens), function(nm) ci_judge(sens[[nm]], nm))) %>%
   filter(term != "(Intercept)") %>%
   mutate(term = ifelse(term %in% c("SD", "log(SD)"), "SD_term", term))
 
 sens_tab <- sens_long %>%
-  select(model, term, estimate, p.value) %>%
-  pivot_wider(names_from = model, values_from = c(estimate, p.value))
-cat("\n=== Table 4. Robustness of fixed effects (sign and p-value across models) ===\n")
+  select(model, term, estimate, conf95_low, conf95_high, conf90_low, conf90_high, judgement) %>%
+  pivot_wider(names_from = model,
+              values_from = c(estimate, conf95_low, conf95_high, conf90_low, conf90_high, judgement))
+cat("\n=== Table 4. Robustness of fixed effects (estimates, 95% and 90% CIs, judgement) ===\n")
 print(sens_tab, n = Inf, width = Inf)
 write.csv(sens_tab, file.path(out_dir, "table4_sensitivity_coefficients.csv"), row.names = FALSE)
 
-# Agreement with the final model: same sign and same significance (p < 0.05),
-# counted over the terms that are present in the final model
+# Agreement with the final model, counted over the terms present in the final model:
+# same sign, same significance (95% CI) and same judgement (significant / marginal / not significant)
 final_ref <- sens_long %>%
   filter(model == "Final") %>%
-  transmute(term, sign_final = sign(estimate), sig_final = (p.value < 0.05))
+  transmute(term, sign_final = sign(estimate), judge_final = judgement)
 agree_tab <- sens_long %>%
   filter(model != "Final") %>%
   inner_join(final_ref, by = "term") %>%
-  mutate(same_sign = sign(estimate) == sign_final,
-         same_sig  = (p.value < 0.05) == sig_final) %>%
+  mutate(same_sign      = sign(estimate) == sign_final,
+         same_signif    = (judgement == "significant") == (judge_final == "significant"),
+         same_judgement = judgement == judge_final) %>%
   group_by(model) %>%
-  summarise(n_terms = n(), same_sign = sum(same_sign), same_significance = sum(same_sig))
+  summarise(n_terms = n(), same_sign = sum(same_sign),
+            same_significance = sum(same_signif), same_judgement = sum(same_judgement))
 cat("\n=== Table 5. Agreement with the final model (number of terms) ===\n")
 print(agree_tab)
 write.csv(agree_tab, file.path(out_dir, "table5_agreement.csv"), row.names = FALSE)
@@ -948,30 +963,45 @@ sens_n <- data.frame(
 cat("\nSample sizes of the main and sensitivity models:\n"); print(sens_n)
 write.csv(sens_n, file.path(out_dir, "table4_sample_sizes.csv"), row.names = FALSE)
 
-sens_long <- bind_rows(lapply(names(sens), function(nm)
-  tidy(sens[[nm]], "fixed") %>% mutate(model = nm))) %>%
+# 95% and 90% Wald CIs (lme4) and the judgement of each fixed effect:
+# "significant" = the 95% CI excludes zero; "marginal" = only the 90% CI excludes zero
+ci_judge <- function(m, nm) {
+  ci95 <- confint(m, parm = "beta_", method = "Wald", level = 0.95)
+  ci90 <- confint(m, parm = "beta_", method = "Wald", level = 0.90)
+  tidy(m, "fixed") %>%
+    mutate(model = nm,
+           conf95_low = ci95[term, 1], conf95_high = ci95[term, 2],
+           conf90_low = ci90[term, 1], conf90_high = ci90[term, 2],
+           judgement = case_when(conf95_low > 0 | conf95_high < 0 ~ "significant",
+                                 conf90_low > 0 | conf90_high < 0 ~ "marginal",
+                                 TRUE ~ "not significant"))
+}
+sens_long <- bind_rows(lapply(names(sens), function(nm) ci_judge(sens[[nm]], nm))) %>%
   filter(term != "(Intercept)") %>%
   mutate(term = ifelse(term %in% c("SD", "log(SD)"), "SD_term", term))
 
 sens_tab <- sens_long %>%
-  select(model, term, estimate, p.value) %>%
-  pivot_wider(names_from = model, values_from = c(estimate, p.value))
-cat("\n=== Table 4. Robustness of fixed effects (sign and p-value across models) ===\n")
+  select(model, term, estimate, conf95_low, conf95_high, conf90_low, conf90_high, judgement) %>%
+  pivot_wider(names_from = model,
+              values_from = c(estimate, conf95_low, conf95_high, conf90_low, conf90_high, judgement))
+cat("\n=== Table 4. Robustness of fixed effects (estimates, 95% and 90% CIs, judgement) ===\n")
 print(sens_tab, n = Inf, width = Inf)
 write.csv(sens_tab, file.path(out_dir, "table4_sensitivity_coefficients.csv"), row.names = FALSE)
 
-# Agreement with the final model: same sign and same significance (p < 0.05),
-# counted over the terms that are present in the final model
+# Agreement with the final model, counted over the terms present in the final model:
+# same sign, same significance (95% CI) and same judgement (significant / marginal / not significant)
 final_ref <- sens_long %>%
   filter(model == "Final") %>%
-  transmute(term, sign_final = sign(estimate), sig_final = (p.value < 0.05))
+  transmute(term, sign_final = sign(estimate), judge_final = judgement)
 agree_tab <- sens_long %>%
   filter(model != "Final") %>%
   inner_join(final_ref, by = "term") %>%
-  mutate(same_sign = sign(estimate) == sign_final,
-         same_sig  = (p.value < 0.05) == sig_final) %>%
+  mutate(same_sign      = sign(estimate) == sign_final,
+         same_signif    = (judgement == "significant") == (judge_final == "significant"),
+         same_judgement = judgement == judge_final) %>%
   group_by(model) %>%
-  summarise(n_terms = n(), same_sign = sum(same_sign), same_significance = sum(same_sig))
+  summarise(n_terms = n(), same_sign = sum(same_sign),
+            same_significance = sum(same_signif), same_judgement = sum(same_judgement))
 cat("\n=== Table 5. Agreement with the final model (number of terms) ===\n")
 print(agree_tab)
 write.csv(agree_tab, file.path(out_dir, "table5_agreement.csv"), row.names = FALSE)
@@ -1138,7 +1168,25 @@ prep_deer_model <- lm(
 
 summary(prep_deer_model)
 
+
+# Wald 95% and 90% confidence intervals for FID model
+coef_FID <- summary(prep_deer_model)$coefficients
+
+FID_CI <- data.frame(
+  Estimate = coef_FID[, "Estimate"],
+  SE = coef_FID[, "Std. Error"],
+  Lower_95 = coef_FID[, "Estimate"] - qnorm(0.975) * coef_FID[, "Std. Error"],
+  Upper_95 = coef_FID[, "Estimate"] + qnorm(0.975) * coef_FID[, "Std. Error"],
+  Lower_90 = coef_FID[, "Estimate"] - qnorm(0.95) * coef_FID[, "Std. Error"],
+  Upper_90 = coef_FID[, "Estimate"] + qnorm(0.95) * coef_FID[, "Std. Error"]
+)
+
+print(FID_CI)
+
+
+# AD model
 deer_prep <- Deer_AD[Deer_AD$human_acoustic == 1,]
+deer_prep$actime <- as.numeric(deer_prep$actime)
 
 prep_deer_model_AD <- lm(
   log_AD ~ log_light + log(SD) + AvgWind + season + actime,
@@ -1148,165 +1196,20 @@ prep_deer_model_AD <- lm(
 summary(prep_deer_model_AD)
 
 
+# Wald 95% and 90% confidence intervals for AD model
+coef_AD <- summary(prep_deer_model_AD)$coefficients
 
-# FID Subset analysis using human unimodal cue
-Deer_unimodal <- subset(Deer_FID, dog_visual == 0 & blinddog_visual == 0 &
-                          human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
-View(Deer_unimodal)
-
-Deer_model_unimodal_FID <- lm(
-  log_FID ~ 
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season
-  ,data = Deer_unimodal
+AD_CI <- data.frame(
+  Estimate = coef_AD[, "Estimate"],
+  SE = coef_AD[, "Std. Error"],
+  Lower_95 = coef_AD[, "Estimate"] - qnorm(0.975) * coef_AD[, "Std. Error"],
+  Upper_95 = coef_AD[, "Estimate"] + qnorm(0.975) * coef_AD[, "Std. Error"],
+  Lower_90 = coef_AD[, "Estimate"] - qnorm(0.95) * coef_AD[, "Std. Error"],
+  Upper_90 = coef_AD[, "Estimate"] + qnorm(0.95) * coef_AD[, "Std. Error"]
 )
 
+print(AD_CI)
 
-summary(Deer_model_unimodal_FID)
-signif(summary(Deer_model_unimodal_FID)$coefficients, 3)
-
-
-# FID subset analysis using the human multimodal cues
-Deer_multimodal <- subset(Deer_FID, dog_visual == 0 & blinddog_visual == 0 &
-                            dog_acoustic == 0 & noise_acoustic == 0)
-View(Deer_multimodal)
-
-Deer_model_multimodal_FID <- lm(
-  log_FID ~ 
-    human_acoustic +
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season 
-  ,data = Deer_multimodal
-)
-
-
-summary(Deer_model_multimodal_FID)
-signif(summary(Deer_model_multimodal_FID)$coefficients, 3)
-
-
-# FID subset analysis using the dog unimodal cue
-Deer_unimodal_dog <- subset(Deer_FID, dog_visual == 1 & blinddog_visual == 0 &
-                              human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
-View(Deer_unimodal_dog)
-
-Deer_model_unimodal_dog_FID <- lm(
-  log_FID ~ 
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season 
-  ,data = Deer_unimodal_dog
-)
-
-
-summary(Deer_model_unimodal_dog_FID)
-signif(summary(Deer_model_unimodal_dog_FID)$coefficients, 3)
-
-
-# FID subset analysis using the dog multimodal cues
-Deer_multimodal_dog <- subset(Deer_FID, dog_visual == 1 & blinddog_visual == 0 &
-                                human_acoustic == 0 & noise_acoustic == 0)
-View(Deer_multimodal_dog)
-
-Deer_model_multimodal_dog_FID <- lm(
-  log_FID ~ 
-    dog_acoustic +
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season,
-  data = Deer_multimodal_dog
-)
-
-
-summary(Deer_model_multimodal_dog_FID)
-signif(summary(Deer_model_multimodal_dog_FID)$coefficients, 3)
-
-
-
-# AD subset analysis using the human unimodal cue
-Deer_unimodal <- subset(Deer_AD, dog_visual == 0 & blinddog_visual == 0 &
-                          human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
-View(Deer_unimodal)
-
-Deer_model_unimodal_AD <- lm(
-  log_AD ~ 
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season 
-  ,data = Deer_unimodal
-)
-
-
-summary(Deer_model_unimodal_AD)
-signif(summary(Deer_model_unimodal_AD)$coefficients, 3)
-
-
-
-# AD subset analysis using the human multimodal cue
-Deer_multimodal <- subset(Deer_AD, dog_visual == 0 & blinddog_visual == 0 &
-                            dog_acoustic == 0 & noise_acoustic == 0)
-View(Deer_multimodal)
-
-Deer_model_multimodal_AD <- lm(
-  log_AD ~ 
-    human_acoustic +
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season 
-  ,data = Deer_multimodal
-)
-
-
-summary(Deer_model_multimodal_AD)
-signif(summary(Deer_model_multimodal_AD)$coefficients, 3)
-
-
-
-# AD subset analysis using the dog unimodal cue
-Deer_unimodal_dog <- subset(Deer_AD, dog_visual == 1 & blinddog_visual == 0 &
-                              human_acoustic == 0 & dog_acoustic == 0 & noise_acoustic == 0)
-View(Deer_unimodal_dog)
-
-Deer_model_unimodal_dog_AD <- lm(
-  log_AD ~ 
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season 
-  ,data = Deer_unimodal_dog
-)
-
-
-summary(Deer_model_unimodal_dog_AD)
-signif(summary(Deer_model_unimodal_dog_AD)$coefficients, 3)
-
-
-
-# AD subset analysis using the dogs multimodal cue
-Deer_multimodal_dog <- subset(Deer_AD, dog_visual == 1 & blinddog_visual == 0 &
-                                human_acoustic == 0 & noise_acoustic == 0)
-View(Deer_multimodal_dog)
-
-Deer_model_multimodal_dog_AD <- lm(
-  log_AD ~ 
-    dog_acoustic +
-    log_light +
-    log(SD) + 
-    AvgWind + 
-    season,
-  data = Deer_multimodal_dog
-)
-
-
-summary(Deer_model_multimodal_dog_AD)
-signif(summary(Deer_model_multimodal_dog_AD)$coefficients, 3)
 
 
 # Plot distributions of explanatory variables ####
