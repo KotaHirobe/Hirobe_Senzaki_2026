@@ -442,20 +442,27 @@ print(testOutliers(sim_final, plot = FALSE))
 # The (Intercept) and log(SD) rows are not converted: the intercept refers to all covariates = 0,
 # and the log(SD) row is a power-law exponent (FID is proportional to SD^b), not a ratio.
 # 95% CIs: Wald intervals from lme4 (estimate +/- 1.96 SE), as stated in the Methods
-ci_wald <- confint(m_final, method = "Wald")
+ci95 <- confint(m_final, parm = "beta_", method = "Wald", level = 0.95)
+ci90 <- confint(m_final, parm = "beta_", method = "Wald", level = 0.90)
 eff_tab <- tidy(m_final, "fixed") %>%
   mutate(
-    conf.low  = ci_wald[term, 1],
-    conf.high = ci_wald[term, 2],
-    ratio      = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(estimate)),
-    ratio_low  = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.low)),
-    ratio_high = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.high)),
-    pct_change = (ratio - 1) * 100,
-    pct_low    = (ratio_low  - 1) * 100,
-    pct_high   = (ratio_high - 1) * 100
+    conf95_low  = ci95[term, 1], conf95_high = ci95[term, 2],
+    conf90_low  = ci90[term, 1], conf90_high = ci90[term, 2],
+    no_ratio    = term %in% c("(Intercept)", "log(SD)"),
+    ratio       = ifelse(no_ratio, NA, exp(estimate)),
+    pct_change  = (ratio - 1) * 100,
+    pct95_low   = ifelse(no_ratio, NA, (exp(conf95_low)  - 1) * 100),
+    pct95_high  = ifelse(no_ratio, NA, (exp(conf95_high) - 1) * 100),
+    pct90_low   = ifelse(no_ratio, NA, (exp(conf90_low)  - 1) * 100),
+    pct90_high  = ifelse(no_ratio, NA, (exp(conf90_high) - 1) * 100),
+    judgement   = case_when(
+      term == "(Intercept)"                          ~ NA_character_,
+      conf95_low > 0 | conf95_high < 0               ~ "significant (95% CI)",
+      conf90_low > 0 | conf90_high < 0               ~ "marginal (90% CI)",
+      TRUE                                           ~ "not significant")
   ) %>%
-  select(term, estimate, std.error, conf.low, conf.high, ratio, ratio_low, ratio_high,
-         pct_change, pct_low, pct_high, p.value)
+  select(term, estimate, std.error, conf95_low, conf95_high, conf90_low, conf90_high,
+         ratio, pct_change, pct95_low, pct95_high, pct90_low, pct90_high, p.value, judgement)
 cat("\n=== Table 3. Fixed effects of the final model (main data, n =", nobs(m_final), ") ===\n")
 print(eff_tab, n = Inf, width = Inf)
 write.csv(eff_tab, file.path(out_dir, "table3_final_model_effects.csv"), row.names = FALSE)
@@ -875,20 +882,28 @@ print(testOutliers(sim_final, plot = FALSE))
 # The (Intercept) and log(SD) rows are not converted: the intercept refers to all covariates = 0,
 # and the log(SD) row is a power-law exponent (AD is proportional to SD^b), not a ratio.
 # 95% CIs: Wald intervals from lme4 (estimate +/- 1.96 SE), as stated in the Methods
-ci_wald <- confint(m_final, method = "Wald")
+ci95 <- confint(m_final, parm = "beta_", method = "Wald", level = 0.95)
+ci90 <- confint(m_final, parm = "beta_", method = "Wald", level = 0.90)
 eff_tab <- tidy(m_final, "fixed") %>%
   mutate(
-    conf.low  = ci_wald[term, 1],
-    conf.high = ci_wald[term, 2],
-    ratio      = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(estimate)),
-    ratio_low  = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.low)),
-    ratio_high = ifelse(term %in% c("(Intercept)", "log(SD)"), NA, exp(conf.high)),
-    pct_change = (ratio - 1) * 100,
-    pct_low    = (ratio_low  - 1) * 100,
-    pct_high   = (ratio_high - 1) * 100
+    conf95_low  = ci95[term, 1], conf95_high = ci95[term, 2],
+    conf90_low  = ci90[term, 1], conf90_high = ci90[term, 2],
+    no_ratio    = term %in% c("(Intercept)", "log(SD)"),
+    ratio       = ifelse(no_ratio, NA, exp(estimate)),
+    pct_change  = (ratio - 1) * 100,
+    pct95_low   = ifelse(no_ratio, NA, (exp(conf95_low)  - 1) * 100),
+    pct95_high  = ifelse(no_ratio, NA, (exp(conf95_high) - 1) * 100),
+    pct90_low   = ifelse(no_ratio, NA, (exp(conf90_low)  - 1) * 100),
+    pct90_high  = ifelse(no_ratio, NA, (exp(conf90_high) - 1) * 100),
+    judgement   = case_when(
+      term == "(Intercept)"                          ~ NA_character_,
+      conf95_low > 0 | conf95_high < 0               ~ "significant (95% CI)",
+      conf90_low > 0 | conf90_high < 0               ~ "marginal (90% CI)",
+      TRUE                                           ~ "not significant")
   ) %>%
-  select(term, estimate, std.error, conf.low, conf.high, ratio, ratio_low, ratio_high,
-         pct_change, pct_low, pct_high, p.value)
+  select(term, estimate, std.error, conf95_low, conf95_high, conf90_low, conf90_high,
+         ratio, pct_change, pct95_low, pct95_high, pct90_low, pct90_high, p.value, judgement)
+
 cat("\n=== Table 3. Fixed effects of the final model (main data, n =", nobs(m_final), ") ===\n")
 print(eff_tab, n = Inf, width = Inf)
 write.csv(eff_tab, file.path(out_dir, "table3_final_model_effects.csv"), row.names = FALSE)
