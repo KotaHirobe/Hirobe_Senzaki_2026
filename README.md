@@ -1,11 +1,11 @@
 # Dataset and Code
 R code and data for statistical analysis for the following paper:
 
-"Multimodal human and pet cues intensify wildlife fear responses"
+"Multiple human and pet cues intensify wildlife fear responses"
 
-We investigated the effects of human and dog visual and acoustic cues on fear responses in wild sika deer. Dog barking increased alert distance, whereas human voices and a dog decoy increased flight initiation distance. These findings demonstrate that both human multimodal cues and pet cues intensify wildlife fear responses. We also suggest that considering the combined effects of human and pet cues could support more targeted management of recreation and dog walking than blanket restrictions.
+We measured both alert and flight initiation distances with approaching human without voice alone as the baseline condition and with additional cues. Analyses with 266 observations showed that baseline AD was estimated at 81.8 m, and addition of human voice, dog barking, and white noise increased AD by 13.5%, 18.0%, and 18.6%, respectively. Baseline FID was also estimated at 58.6 m, and the addition of human voice had a positive but marginal effect on FID (+ 15.3%). These findings highlight the importance of considering the combined effects of human and pet cues when managing recreation in sensitive areas and mitigating human-wildlife conflicts.
 
-We fitted all models in R version 4.4.1 using the ‘lme4’ package version 1.1-35.5 (Bates et al. 2014; R Core Team, 2024). We assessed multicollinearity using the ‘car’ package version 3.1-3 (Fox & Weisberg, 2019), calculated 95% CIs using the ‘MASS’ package version 7.3-60.2 (Venables & Ripley, 2002), calculated the R² values using the ‘performance’ package version 0.15.0 (Lüdecke et al., 2021), and obtained estimated marginal means of AD and FID using the ‘emmeans’ package version 1.10.5 (Lenth, 2024).
+We fitted all models in R version 4.4.1 using the ‘lme4’ package (Bates et al. 2014; R Core Team, 2024). We assessed multicollinearity using the ‘car’ package (Fox & Weisberg, 2019), calculated 95% CIs using the ‘MASS’ package (Venables & Ripley, 2002), evaluated residuals using the ‘DHARMa’ package (Hartig 2026), calculated the R² values using the ‘performance’ package (Lüdecke et al., 2021), and obtained estimated marginal means of AD and FID using the ‘emmeans’ package (Lenth, 2024).
 
 Contents:
 
